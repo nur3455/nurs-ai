@@ -1,4 +1,6 @@
 
+# python -m streamlit run app.py
+
 import streamlit as st
 from google import genai
 from google.genai import types
@@ -7,6 +9,8 @@ from datetime import datetime, timezone
 from io import BytesIO
 from PIL import Image
 import uuid
+import time
+import logging
 
 # =====================================
 # PAGE CONFIG
@@ -23,6 +27,110 @@ MAX_HISTORY_MESSAGES = 12
 MAX_IMAGE_SIDE = 1600
 IMAGE_JPEG_QUALITY = 85
 STORAGE_BUCKET = "chat-images"
+
+# Smart Error Recovery settings
+MAX_RETRIES = 3
+RETRY_DELAYS = [2, 4]
+
+logging.basicConfig(level=logging.INFO)
+
+# =====================================
+# SMART ERROR RECOVERY
+# =====================================
+def is_temporary_error(error):
+    """Identify temporary network, SSL and server errors."""
+
+    message = str(error).lower()
+
+    status = (
+        getattr(error, "status_code", None)
+        or getattr(error, "code", None)
+    )
+
+    if status is not None:
+        try:
+            status = int(status)
+            if 500 <= status <= 599:
+                return True
+        except (ValueError, TypeError):
+            if str(status) == "526":
+                return True
+
+    temporary_keywords = [
+        "526",
+        "502",
+        "503",
+        "504",
+        "500",
+        "timeout",
+        "timed out",
+        "connection reset",
+        "connection refused",
+        "connection error",
+        "network error",
+        "temporarily unavailable",
+        "temporary failure",
+        "ssl",
+        "certificate",
+        "server disconnected",
+        "remoteprotocolerror"
+    ]
+
+    return any(word in message for word in temporary_keywords)
+
+
+def supabase_retry(operation, operation_name="Supabase request"):
+    """Retry temporary Supabase failures up to three times."""
+
+    for attempt in range(MAX_RETRIES):
+        try:
+            return operation()
+
+        except Exception as error:
+            if not is_temporary_error(error):
+                raise
+
+            if attempt == MAX_RETRIES - 1:
+                logging.error(
+                    "%s failed after %s attempts: %s",
+                    operation_name,
+                    MAX_RETRIES,
+                    error
+                )
+                raise
+
+            delay = RETRY_DELAYS[attempt]
+
+            logging.warning(
+                "%s failed. Retrying in %s seconds. Attempt %s/%s",
+                operation_name,
+                delay,
+                attempt + 1,
+                MAX_RETRIES
+            )
+
+            time.sleep(delay)
+
+    raise RuntimeError("Supabase retry failed.")
+
+
+def execute_supabase(query, operation_name="Database request"):
+    return supabase_retry(
+        lambda: query.execute(),
+        operation_name
+    )
+
+
+def show_retry_button(label="Retry", key="retry_connection"):
+    if st.button(
+        f"🔄 {label}",
+        key=key,
+        use_container_width=True
+    ):
+        get_chats.clear()
+        get_messages.clear()
+        st.rerun()
+
 
 # =====================================
 # PURPLE-BLUE THEME
@@ -223,6 +331,7 @@ hr {
 </style>
 """, unsafe_allow_html=True)
 
+
 # =====================================
 # SECRETS AND CONNECTIONS
 # =====================================
@@ -248,9 +357,13 @@ try:
         api_key=GEMINI_API_KEY
     )
 
-except Exception as e:
-    st.error(f"Connection error: {e}")
+except Exception:
+    st.error(
+        "Could not initialize the application. "
+        "Please check your application settings and try again."
+    )
     st.stop()
+
 
 # =====================================
 # GOOGLE LOGIN
@@ -277,6 +390,7 @@ if not st.user.is_logged_in:
 
     st.stop()
 
+
 # =====================================
 # USER INFORMATION
 # =====================================
@@ -287,53 +401,66 @@ if not user_id:
     st.error("Google user ID was not found. Please log in again.")
     st.stop()
 
+
 # =====================================
 # SESSION STATE
 # =====================================
 if "current_chat_id" not in st.session_state:
     st.session_state.current_chat_id = None
 
+
 # =====================================
 # DATABASE HELPERS
 # =====================================
 @st.cache_data(ttl=20, show_spinner=False)
 def get_chats(current_user_id):
-    result = (
-        supabase.table("chats")
-        .select("id, title, updated_at")
-        .eq("user_id", current_user_id)
-        .order("updated_at", desc=True)
-        .limit(50)
-        .execute()
+    result = supabase_retry(
+        lambda: (
+            supabase.table("chats")
+            .select("id, title, updated_at")
+            .eq("user_id", current_user_id)
+            .order("updated_at", desc=True)
+            .limit(50)
+            .execute()
+        ),
+        "Load chat history"
     )
+
     return result.data or []
 
 
 @st.cache_data(ttl=15, show_spinner=False)
 def get_messages(current_user_id, chat_id):
-    result = (
-        supabase.table("chat_messages")
-        .select("id, role, content, image_path, created_at")
-        .eq("user_id", current_user_id)
-        .eq("chat_id", chat_id)
-        .order("created_at")
-        .execute()
+    result = supabase_retry(
+        lambda: (
+            supabase.table("chat_messages")
+            .select("id, role, content, image_path, created_at")
+            .eq("user_id", current_user_id)
+            .eq("chat_id", chat_id)
+            .order("created_at")
+            .execute()
+        ),
+        "Load chat messages"
     )
+
     return result.data or []
 
 
 def create_new_chat(title="New Chat"):
     now = datetime.now(timezone.utc).isoformat()
 
-    result = (
-        supabase.table("chats")
-        .insert({
-            "user_id": user_id,
-            "title": title[:80] or "New Chat",
-            "created_at": now,
-            "updated_at": now
-        })
-        .execute()
+    result = supabase_retry(
+        lambda: (
+            supabase.table("chats")
+            .insert({
+                "user_id": user_id,
+                "title": title[:80] or "New Chat",
+                "created_at": now,
+                "updated_at": now
+            })
+            .execute()
+        ),
+        "Create new chat"
     )
 
     get_chats.clear()
@@ -353,18 +480,31 @@ def save_message(chat_id, role, content, image_path=None):
     if image_path:
         row["image_path"] = image_path
 
-    supabase.table("chat_messages").insert(row).execute()
+    supabase_retry(
+        lambda: (
+            supabase.table("chat_messages")
+            .insert(row)
+            .execute()
+        ),
+        "Save chat message"
+    )
+
     get_messages.clear()
 
 
 def update_chat_time(chat_id):
-    supabase.table("chats").update({
-        "updated_at": datetime.now(timezone.utc).isoformat()
-    }).eq(
-        "id", chat_id
-    ).eq(
-        "user_id", user_id
-    ).execute()
+    supabase_retry(
+        lambda: (
+            supabase.table("chats")
+            .update({
+                "updated_at": datetime.now(timezone.utc).isoformat()
+            })
+            .eq("id", chat_id)
+            .eq("user_id", user_id)
+            .execute()
+        ),
+        "Update chat time"
+    )
 
     get_chats.clear()
 
@@ -398,22 +538,29 @@ def upload_chat_image(chat_id, image_bytes):
         f"{user_id}/{chat_id}/{uuid.uuid4().hex}.jpg"
     )
 
-    supabase.storage.from_(STORAGE_BUCKET).upload(
-        image_path,
-        image_bytes,
-        file_options={
-            "content-type": "image/jpeg",
-            "upsert": "false"
-        }
+    supabase_retry(
+        lambda: supabase.storage.from_(
+            STORAGE_BUCKET
+        ).upload(
+            image_path,
+            image_bytes,
+            file_options={
+                "content-type": "image/jpeg",
+                "upsert": "false"
+            }
+        ),
+        "Upload image"
     )
 
     return image_path
 
 
 def get_chat_image_url(image_path):
-    result = supabase.storage.from_(STORAGE_BUCKET).create_signed_url(
-        image_path,
-        3600
+    result = supabase_retry(
+        lambda: supabase.storage.from_(
+            STORAGE_BUCKET
+        ).create_signed_url(image_path, 3600),
+        "Load image"
     )
 
     return (
@@ -435,17 +582,17 @@ def process_request(prompt, image_file=None):
         st.warning("Please enter a message or upload an image.")
         return
 
-    chat_id = st.session_state.current_chat_id
-
-    if not chat_id:
-        chat_id = create_new_chat(prompt[:45])
-        st.session_state.current_chat_id = chat_id
-
-    if not chat_id:
-        st.error("Could not create a new chat.")
-        return
-
     try:
+        chat_id = st.session_state.current_chat_id
+
+        if not chat_id:
+            chat_id = create_new_chat(prompt[:45])
+            st.session_state.current_chat_id = chat_id
+
+        if not chat_id:
+            st.error("Could not create a new chat.")
+            return
+
         previous_messages = get_messages(user_id, chat_id)
         contents = []
 
@@ -526,8 +673,19 @@ def process_request(prompt, image_file=None):
             )
             update_chat_time(chat_id)
 
-    except Exception as e:
-        st.error(f"Request error: {e}")
+    except Exception as error:
+        logging.exception("Request processing failed")
+
+        st.error(
+            "We couldn't complete your request. "
+            "Please check your connection and try again. "
+            "Your previously saved chat history has not been intentionally deleted."
+        )
+
+        show_retry_button(
+            "Reload and Try Again",
+            key="retry_request"
+        )
 
 
 # =====================================
@@ -571,9 +729,12 @@ with st.sidebar:
                     key=f"delete_chat_{chat_id}"
                 ):
                     try:
-                        files = supabase.storage.from_(
-                            STORAGE_BUCKET
-                        ).list(f"{user_id}/{chat_id}")
+                        files = supabase_retry(
+                            lambda: supabase.storage.from_(
+                                STORAGE_BUCKET
+                            ).list(f"{user_id}/{chat_id}"),
+                            "List chat images"
+                        )
 
                         if files:
                             paths = [
@@ -583,34 +744,61 @@ with st.sidebar:
                             ]
 
                             if paths:
-                                supabase.storage.from_(
-                                    STORAGE_BUCKET
-                                ).remove(paths)
+                                supabase_retry(
+                                    lambda: supabase.storage.from_(
+                                        STORAGE_BUCKET
+                                    ).remove(paths),
+                                    "Delete chat images"
+                                )
 
                     except Exception as storage_error:
                         st.warning(
-                            f"Could not remove stored images: {storage_error}"
+                            "Some stored images could not be removed."
+                        )
+                        logging.warning(
+                            "Storage deletion error: %s",
+                            storage_error
                         )
 
-                    supabase.table("chat_messages").delete().eq(
-                        "user_id", user_id
-                    ).eq(
-                        "chat_id", chat_id
-                    ).execute()
+                    supabase_retry(
+                        lambda: (
+                            supabase.table("chat_messages")
+                            .delete()
+                            .eq("user_id", user_id)
+                            .eq("chat_id", chat_id)
+                            .execute()
+                        ),
+                        "Delete chat messages"
+                    )
 
-                    supabase.table("chats").delete().eq(
-                        "user_id", user_id
-                    ).eq(
-                        "id", chat_id
-                    ).execute()
+                    supabase_retry(
+                        lambda: (
+                            supabase.table("chats")
+                            .delete()
+                            .eq("user_id", user_id)
+                            .eq("id", chat_id)
+                            .execute()
+                        ),
+                        "Delete chat"
+                    )
 
                     get_chats.clear()
                     get_messages.clear()
                     st.session_state.current_chat_id = None
                     st.rerun()
 
-    except Exception as e:
-        st.warning(f"Chat history load error: {e}")
+    except Exception as error:
+        logging.exception("Chat history loading failed")
+
+        st.warning(
+            "Unable to load chat history right now. "
+            "Please check your connection and try again."
+        )
+
+        show_retry_button(
+            "Retry Loading History",
+            key="retry_sidebar_history"
+        )
 
     st.divider()
 
@@ -658,19 +846,31 @@ if st.session_state.current_chat_id is None:
 
     st.markdown("### Recent Chats")
 
-    recent_chats = get_chats(user_id)[:4]
+    try:
+        recent_chats = get_chats(user_id)[:4]
 
-    if recent_chats:
-        for chat in recent_chats:
-            if st.button(
-                f"💬 {chat.get('title') or 'New Chat'}",
-                key=f"recent_{chat['id']}",
-                use_container_width=True
-            ):
-                st.session_state.current_chat_id = chat["id"]
-                st.rerun()
-    else:
-        st.caption("Your conversations will appear here.")
+        if recent_chats:
+            for chat in recent_chats:
+                if st.button(
+                    f"💬 {chat.get('title') or 'New Chat'}",
+                    key=f"recent_{chat['id']}",
+                    use_container_width=True
+                ):
+                    st.session_state.current_chat_id = chat["id"]
+                    st.rerun()
+        else:
+            st.caption("Your conversations will appear here.")
+
+    except Exception:
+        st.warning(
+            "Recent chats are temporarily unavailable. "
+            "Your saved conversations have not been intentionally deleted."
+        )
+
+        show_retry_button(
+            "Retry Loading Recent Chats",
+            key="retry_recent_chats"
+        )
 
 
 # =====================================
@@ -701,12 +901,24 @@ if chat_id:
                             st.image(image_url, width=320)
 
                     except Exception as image_error:
+                        logging.warning(
+                            "Image display failed: %s",
+                            image_error
+                        )
                         st.caption(
-                            f"Image could not be displayed: {image_error}"
+                            "Image could not be displayed right now."
                         )
 
-    except Exception as e:
-        st.error(f"Could not load conversation: {e}")
+    except Exception:
+        st.error(
+            "Could not load this conversation right now. "
+            "Please check your connection and try again."
+        )
+
+        show_retry_button(
+            "Retry Loading Conversation",
+            key="retry_current_conversation"
+        )
 
 
 # =====================================
@@ -744,4 +956,3 @@ if send:
         st.rerun()
     else:
         st.warning("Please enter a message or upload an image.")
-
