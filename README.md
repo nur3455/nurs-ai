@@ -149,7 +149,6 @@ nurs-ai/
 │
 └── screenshots/
     ├── home-screen.png
-    └── chat-interface.png
 ```
 
 The `.streamlit/secrets.toml` file should remain private and must not be uploaded to GitHub.
