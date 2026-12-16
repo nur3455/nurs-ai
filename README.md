@@ -18,9 +18,6 @@ Chat with AI, upload images, and access your saved conversations through a moder
 
 ![Nur's AI Assistant - Home Screen](screenshots/home-screen.png)
 
-### 💬 AI Chat Interface
-
-![Nur's AI Assistant - Chat Interface](screenshots/chat-interface.png)
 
 ---
 
