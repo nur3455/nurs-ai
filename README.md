@@ -1,39 +1,65 @@
-# Nur's AI Assistant 🤖
+# 🤖 Nur's AI Assistant
 
-An AI-powered personal assistant built with **Python, Streamlit, Google Gemini, and Supabase**. Chat with AI, upload images, and access your saved conversations through a clean and user-friendly interface.
+An AI-powered personal assistant built with Python, Streamlit, Google Gemini, and Supabase.
 
-🌐 **Live Demo:** [Nur's AI Assistant](https://ft27bwpy74tzpzr8hqmkr5.streamlit.app/)
+Chat with AI, upload images, and access your saved conversations through a modern and user-friendly interface.
+
+<p align="center">
+  <a href="https://ft27bwpy74tzpzr8hqmkr5.streamlit.app/">
+    <strong>🚀 Try Nur's AI Assistant</strong>
+  </a>
+</p>
+
+---
+
+## 📸 Screenshots
+
+### 🏠 Home Screen
+
+![Nur's AI Assistant - Home Screen](screenshots/home-screen.png)
+
+### 💬 AI Chat Interface
+
+![Nur's AI Assistant - Chat Interface](screenshots/chat-interface.png)
 
 ---
 
 ## ✨ Features
 
-- 🤖 **AI Chat:** Get intelligent responses powered by Google Gemini.
-- 🔐 **Google Authentication:** Sign in securely using your Google account.
-- 💬 **Chat History:** Save and access previous conversations.
-- 🖼️ **Image Upload:** Upload images and ask AI questions about them.
-- ☁️ **Cloud Storage:** Store uploaded images using Supabase Storage.
-- 👤 **Private User Data:** Keep chats and messages associated with individual users.
-- ⚡ **Streaming Responses:** Receive AI responses progressively.
-- 🎨 **Modern Interface:** Clean design with a purple-blue theme and light mode.
-- 📱 **Responsive Experience:** Use the assistant from desktop or mobile browsers.
+- 🤖 **AI-Powered Chat** – Intelligent responses using Google Gemini.
+- 🔐 **Google Login** – Secure authentication with Google.
+- 💬 **Chat History** – Save and access previous conversations.
+- 🖼️ **Image Upload** – Upload images and ask AI questions about them.
+- ☁️ **Cloud Storage** – Store images using Supabase Storage.
+- 👤 **User-Based Data** – Keep conversations associated with individual users.
+- ⚡ **Streaming Responses** – Receive AI responses progressively.
+- 🎨 **Modern UI** – Clean purple-blue design with light mode.
+- 📱 **Responsive Design** – Accessible from mobile and desktop browsers.
 
 ---
 
-## 🛠️ Technologies Used
+## 🛠️ Built With
 
 | Technology | Purpose |
 |---|---|
-| Python | Main programming language |
-| Streamlit | Web application interface |
-| Google Gemini | AI-powered responses |
-| Supabase | Database and image storage |
-| Google OAuth | User authentication |
-| Pillow | Image processing |
+| Python | Programming Language |
+| Streamlit | Web Application Framework |
+| Google Gemini | AI Model |
+| Supabase | Database & Storage |
+| Google OAuth | Authentication |
+| Pillow | Image Processing |
 
 ---
 
-## 🚀 Getting Started
+## 🚀 Live Demo
+
+Try the application here:
+
+👉 https://ft27bwpy74tzpzr8hqmkr5.streamlit.app/
+
+---
+
+## 💻 Installation & Setup
 
 ### 1. Clone the Repository
 
@@ -41,7 +67,7 @@ An AI-powered personal assistant built with **Python, Streamlit, Google Gemini, 
 git clone https://github.com/nur3455/nurs-ai.git
 ```
 
-### 2. Open the Project Folder
+### 2. Navigate to the Project
 
 ```bash
 cd nurs-ai
@@ -53,9 +79,9 @@ cd nurs-ai
 pip install -r requirements.txt
 ```
 
-### 4. Configure Secrets
+### 4. Configure Environment Secrets
 
-Create a file named `.streamlit/secrets.toml` and add your own credentials:
+Create `.streamlit/secrets.toml` and add your credentials:
 
 ```toml
 SUPABASE_SECRET_KEY = "YOUR_SUPABASE_SECRET_KEY"
@@ -73,7 +99,7 @@ client_secret = "YOUR_GOOGLE_CLIENT_SECRET"
 server_metadata_url = "https://accounts.google.com/.well-known/openid-configuration"
 ```
 
-**Important:** Never upload your `secrets.toml` file or API keys to GitHub.
+⚠️ Never share or upload your API keys and secrets to GitHub.
 
 ### 5. Run the Application
 
@@ -81,26 +107,22 @@ server_metadata_url = "https://accounts.google.com/.well-known/openid-configurat
 streamlit run app.py
 ```
 
-The application will open in your browser.
-
 ---
 
-## 🗄️ Supabase Configuration
+## 🗄️ Supabase Database
 
-This project uses Supabase for storing chat data and uploaded images.
+The application uses Supabase to store chat information and uploaded images.
 
-Required database tables:
+### Required Tables
 
-### `chats`
-
+**chats**
 - `id`
 - `user_id`
 - `title`
 - `created_at`
 - `updated_at`
 
-### `chat_messages`
-
+**chat_messages**
 - `id`
 - `user_id`
 - `chat_id`
@@ -109,23 +131,13 @@ Required database tables:
 - `image_path`
 - `created_at`
 
+### Storage
+
 Create a private Supabase Storage bucket named:
 
 ```text
 chat-images
 ```
-
-Make sure your Supabase credentials and storage permissions are configured correctly.
-
----
-
-## 🔑 Required API Services
-
-You need these services to run the application:
-
-- **Google AI Studio:** For a Gemini API key.
-- **Supabase:** For database and image storage.
-- **Google Cloud Console:** For Google OAuth authentication.
 
 ---
 
@@ -138,22 +150,22 @@ nurs-ai/
 ├── requirements.txt
 ├── README.md
 │
-└── .streamlit/
-    ├── config.toml
-    └── secrets.toml
+└── screenshots/
+    ├── home-screen.png
+    └── chat-interface.png
 ```
 
-*Note: `secrets.toml` should remain private and must not be committed to GitHub.*
+The `.streamlit/secrets.toml` file should remain private and must not be uploaded to GitHub.
 
 ---
 
-## 🔒 Security
+## 🔐 Security
 
 - Keep API keys and credentials private.
-- Use server-side secrets for sensitive configuration.
-- Apply proper user-level database access controls.
-- Keep uploaded images in a private storage bucket.
-- Never expose Supabase secret keys in frontend code.
+- Use server-side secrets.
+- Apply appropriate database access controls.
+- Store uploaded images in a private bucket.
+- Never expose secret keys in frontend code.
 
 ---
 
@@ -161,13 +173,13 @@ nurs-ai/
 
 **Nur's AI Assistant**
 
-Built with Python, Streamlit, Google Gemini, and Supabase.
+Built with ❤️ using Python, Streamlit, Google Gemini, and Supabase.
 
 ---
 
 ## 📜 License
 
-This project is currently available for personal and educational use. Add a formal open-source license if you decide to distribute it under specific license terms.
+No open-source license has been specified yet. All rights are reserved by the project owner unless a license is added.
 
 ---
 
